@@ -2750,3 +2750,14 @@ commit.
   start left an empty row); after a run its counts stay, with the shown run.
 - Library: the Puzzles group's description names n queens by omission too (the data, not the UI).
 - Test: `tabs.test.mjs` "more consistency".
+
+## A flaky autocompletion test (2026-11-28)
+
+`browser/editor-help.test.mjs` "autocompletion" failed now and then (2 in 12 runs) at the
+assertion on the popup after `G.`: it held `G link | legacy keyword | log keyword`, the live
+popup of the `G` typed just before. Not the app: `init.js`'s dot handler detaches that popup and
+opens a new one synchronously (ACE 1.2.5's completion path has nothing asynchronous), but the
+popup's renderer redraws its rows on the next animation frame, so for one frame the shown popup
+has the old rows. The test waited for "a popup is shown" and read it in that frame; it now waits
+for a row starting with `clause` (as its fragment half already waited for `relevant/1`). 15 runs
+of the test alongside a full suite: no failure.

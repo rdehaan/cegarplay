@@ -45,7 +45,9 @@ test('autocompletion: a link\'s members after the dot, predicates in a fragment'
   const { page, context, errors } = await B.openPage(browser, server, '?example=tutorial-first-run&tab=4');
   await page.evaluate(() => { const e = ace.edit('loop-editor'); e.focus(); e.navigateFileEnd(); });
   await page.keyboard.type('\n        G.');
-  await page.waitForFunction(() => [...document.querySelectorAll('.ace_autocomplete')].some((x) => x.style.display !== 'none'));
+  // (typing G opened a live popup of names; the dot reopens it with G's members, but ACE redraws
+  // the popup's rows on the next frame, so wait for them rather than for the popup)
+  await page.waitForFunction(() => [...document.querySelectorAll('.ace_autocomplete')].some((x) => x.style.display !== 'none' && [...x.querySelectorAll('.ace_line')].some((y) => y.textContent.startsWith('clause'))));
   const items = await visiblePopup(page);
   assert.ok(items.some((t) => t.startsWith('clause')) && items.every((t) => /link G$/.test(t)), items.join(' | '));
   await page.keyboard.type('blo', { delay: 60 });       // (a person's pace: the list filters as one types)

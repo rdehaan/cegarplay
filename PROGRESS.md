@@ -23,6 +23,8 @@ code does now.
 - **Tests**: 82 files. Full suite on 2026-11-28: 1,536 tests, 1,437 pass, 0 fail, 99 skipped
   (75 benchmark-only, 23 `SLOW=1`, 1 native clingo with Lua), about 18 min on 4 cores; the
   voting-justification coverage tests take about 11 of those minutes.
+  The autocompletion browser test was flaky (a stale popup frame); fixed 2026-11-28, see
+  `docs/history.md`.
 
 ## Open items
 
