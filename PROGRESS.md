@@ -20,8 +20,8 @@ code does now.
   `examples/contrib/*.json`); 148 replays in `examples/replays/`.
 - **Guide** (`guide/`): 22 chapters in two parts plus how-to pages; every number on a page is
   measured (`tools/guide-numbers.mjs --check`). **Book**: `book/cegarplay.md`, generated.
-- **Tests**: 82 files. Full suite on 2026-11-28: 1,536 tests, 1,437 pass, 0 fail, 99 skipped
-  (75 benchmark-only, 23 `SLOW=1`, 1 native clingo with Lua), about 18 min on 4 cores; the
+- **Tests**: 82 files. Full suite on 2026-12-11: 1,539 tests, 1,440 pass, 0 fail, 99 skipped
+  (75 benchmark-only, 23 `SLOW=1`, 1 native clingo with Lua), about 13-18 min on 4 cores; the
   voting-justification coverage tests take about 11 of those minutes.
   The autocompletion browser test was flaky (a stale popup frame); fixed 2026-11-28, see
   `docs/history.md`.
@@ -47,6 +47,9 @@ code does now.
   unchanged; the tutorial shows the weak-relevant loss with Shape 2.
 
 ## Notes for the next context
+
+- `#external a. [free]`: the value comes after the dot. `s.ext` (runtime) holds each external's
+  value; an atom that also has a rule is not external (checked on the error path only).
 
 - `control:add_clause{ c }` fails with "bad argument" if `c` has non-integer
   fields (the runtime's clause tables carry `link`, `j`, ...). Always pass a plain
@@ -190,3 +193,8 @@ Review of UI, security, implementation and docs debt; the owner chose four group
   running; Aborted with counts; one snapshot empty line; the Refinery's Space help folded and a
   Record a run in the inspector; editors wrap below 760 px; no empty live row. Open: graph-colouring
   has no default instance (a 20 s first run), a design question for the owner.
+- **Assuming an #external atom (owner's request, 2026-12-11): done.** An assumption against the
+  fixed value of an external (false without a value) was a silent unsatisfiable solve; the runtime
+  now tracks each solver's externals (a ground-program observer, `S.set`, `S.release`) and
+  refuses it before clingo is called, naming the atom and `[free]`. Tooltips, loop help and the
+  manual say so; three tests in `dynamics.test.mjs`. Details in `docs/history.md`.

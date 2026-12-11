@@ -67,3 +67,55 @@ test('final review: G.extend sends a new I event; a guarded clause is recorded w
   assert.equal(a.length, 1);
   assert.equal(a[0].q, undefined);
 });
+
+// An #external atom without a value is false: assuming it true was an unsatisfiable solve without
+// a word (it surfaced later, e.g. as the progress guard). The runtime now refuses the assumption.
+const extLoop = (prep = '') => `solver D = d
+${prep}M = D.solve(assume D.atom("maxf", 2))
+if M: log "satisfiable"
+else: log "unsatisfiable"
+`;
+const extProject = (text, prep) => {
+  const p = H.projectOf({ d: text });
+  p.loop = { language: 'loop', text: extLoop(prep) };
+  return p;
+};
+const MAXF = `ax(1..3).
+{ falsified(A) : ax(A) }.
+nmax(N) :- N = #count { A : ax(A) }.
+#external maxf(B) : nmax(N), B = 0..N.
+:- maxf(B), #count { A : falsified(A) } > B.
+`;
+
+test('externals: assuming an #external atom that is fixed to false is an error that names the cause', async () => {
+  const r = await H.runProject(extProject(MAXF));
+  assert.equal(H.done(r).outcome, 'error');
+  assert.equal(H.last(r, 'E').message,
+    'D.solve: the assumption maxf(2) is an #external atom fixed to false; declare it `#external ... . [free]` to assume it, or set it with D.set(...)');
+  assert.deepEqual(H.ofKind(r, 'L'), []);
+});
+
+test('externals: with [free] the same assumption is a satisfiable solve', async () => {
+  const r = await H.runProject(extProject(MAXF.replace('B = 0..N.', 'B = 0..N. [free]')));
+  assert.equal(H.done(r).outcome, 'finished', JSON.stringify(H.ofKind(r, 'E')));
+  assert.deepEqual(H.ofKind(r, 'L').map((l) => l.text), ['satisfiable']);
+});
+
+test('externals: S.set(a, true) and then assuming a is fine; assuming not a of a true external is refused; release is for good', async () => {
+  const r = await H.runProject(extProject(MAXF, 'D.set(D.atom("maxf", 2), true)\n'));
+  assert.equal(H.done(r).outcome, 'finished', JSON.stringify(H.ofKind(r, 'E')));
+  assert.deepEqual(H.ofKind(r, 'L').map((l) => l.text), ['satisfiable']);
+  const t = H.projectOf({ d: '#external go. [true]\n{ a }.' });
+  t.loop = { language: 'loop', text: 'solver D = d\nE = D.atom("go")\nfor a in E:\n    E = E.flip(a)\nM = D.solve(assume E)\n' };
+  const rt = await H.runProject(t);
+  assert.match(H.last(rt, 'E').message, /^D\.solve: the assumption not go is an #external atom fixed to true;/);
+  const rel = H.projectOf({ d: '#external go. [free]\n{ a }.' });
+  rel.loop = { language: 'loop', text: 'solver D = d\nD.release(D.atom("go"))\nM = D.solve(assume D.atom("go"))\n' };
+  const rr = await H.runProject(rel);
+  assert.match(H.last(rr, 'E').message, /^D\.solve: the assumption go is an #external atom released \(false for good\)/);
+  // an atom declared external that also has a rule is not external: it may be assumed
+  const ruled = H.projectOf({ d: '#external go.\ngo :- a.\n{ a }.' });
+  ruled.loop = { language: 'loop', text: 'solver D = d\nM = D.solve(assume D.atom("go"))\nif M: log "satisfiable"\n' };
+  const ru = await H.runProject(ruled);
+  assert.deepEqual(H.ofKind(ru, 'L').map((l) => l.text), ['satisfiable'], JSON.stringify(H.ofKind(ru, 'E')));
+});

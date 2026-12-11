@@ -984,10 +984,19 @@ there cuts the whole subtree before any of its candidates is complete.
 | `G.extend(step, t)` | Grounds the same part in G's glue; each new `glue(T)` atom becomes an interface atom (a choice of the target with its `relevant` atom, or a fact when T is a fact of the source). Ground the source's part before and the target's part after. A glue with a parameterised part may derive no atom at first. |
 | `A.set(A.atom("query", t), true)`, `A.release(...)` | Assign or release an `#external` atom (an error names an atom that is not external). |
 | `A.add(c, while a)` | The clause holds only while the atom a is true (it gets the literal "not a"). |
+| `A.solve(assume A.atom("query", t))` | Assuming an `#external` atom needs `#external query(T) : step(T). [free]`. Without a value (or with `[false]`, `[true]`, or after `A.set`) an external is fixed, and an assumption against that value would make the solve unsatisfiable: the run stops with an error that names the atom (`A.solve: the assumption query(3) is an #external atom fixed to false; ...`). A released atom is false for good. |
 
 The library example `conformant-growing` finds the shortest conformant plans by growing the
 horizon until plans exist (8 steps, the same 3 plans as `conformant-planning` with `t = 8`).
 Certificates are refused for programs with `#external` atoms.
+
+clingo fixes an `#external` atom without a value to false (`[true]` and `[false]` fix it too;
+`A.set` changes the fixed value). Assuming the other value is a contradiction, not a choice:
+Python clingo returns an unsatisfiable solve. CegarPlay refuses such an assumption before it calls
+clingo, since the empty answer otherwise showed up far from its cause (as no model, or as the
+progress guard's "the same candidate came back"). An atom the loop assumes in one call and not in
+the next is declared `[free]`. An atom that is declared `#external` but also has a rule is not
+external, and may be assumed.
 
 ## Procedures and solver families
 
@@ -1180,7 +1189,8 @@ its line.
 
 Runtime errors (raised as a Lua error, reported in the Output tab with the loop line): `the refinement made no progress: the same candidate came back`
 (eager shapes: a solver with outgoing links and no incoming links returned the same interface
-values twice in a row), `refinement does not exclude the candidate`, `reject works only on a
+values twice in a row), `S.solve: the assumption a is an #external atom fixed to false` (also
+`fixed to true`, `released`: see Growing programs and externals), `refinement does not exclude the candidate`, `reject works only on a
 candidate inside search; use S.add between solves`, `reject: the clause was built from a model
 outside the search; use S.add`, `reject: the candidate is no longer valid (it belongs to an earlier
 step)`, `G.block: the candidate is no longer valid (it belongs to an earlier step); store G(M) or a
@@ -2298,6 +2308,7 @@ ground truth for an exhausted run. Chains, searches of a check and optimisation 
 | clingo stopped unexpectedly | The engine trapped: in raw Lua, a broken clingo call or an error in a callback (see the hard rules). In a loop script this should not happen; report it with the project. |
 | `refinement does not exclude the candidate` | A clause given to `reject` has a literal that is true under the candidate. Build clauses with `G.clause`, `G.block`, `G.core`. |
 | `... the candidate is no longer valid (it belongs to an earlier step)` | A candidate `M` was stored and used after its `on candidate` call; the solver has moved on and its values are gone. Store `G(M)`, `M.atoms(p/n)` or a counterexample instead. |
+| `D.solve: the assumption maxf(150) is an #external atom fixed to false; ...` | clingo fixes an `#external` atom without a value to false, so the assumption would make the solve unsatisfiable. Declare it `#external maxf(B) : nmax(N), B = 0..N. [free]` to assume it, or set it with `D.set(...)`. See [Growing programs and externals](#manual-growing-programs-and-externals). |
 | `A.solve: the assumptions of G are for solver C` | `G(M)` was passed to a solver that is not `G`'s target. Solve the target (`C.solve(assume G(M))`). |
 | `unsafe variable 'Y' in bar(Y).` | A variable of the rule occurs in no positive body literal. Add a domain atom such as `num(Y)`. |
 | The run ends with outcome `limit` | Time (default 60 s) or candidate limit; raise it in the Loop tab, or set 0. |

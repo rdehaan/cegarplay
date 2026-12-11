@@ -485,6 +485,21 @@ function rt.solver(name, frags, options)
       if f then guarded(s, f, control) end
     end }
   s.ctl:register_propagator(s.hooks)
+  -- #external atoms and their values (program literal -> "true" | "false" | "free"), as the
+  -- grounder declares them; S.set and S.release update them. An external without a value is
+  -- false: assuming it true is unsatisfiable, so run_solve refuses that (convert_assumptions).
+  -- The callback runs inside the grounder (a clingo frame): it must never raise.
+  s.ext = {}
+  s.ctl:register_observer({
+    external = function(_, atom, value)
+      pcall(function()
+        local l = tointeger(atom)
+        local v = tostring(value):lower():match("(%a+)[^%a]*$")   -- "False", "TruthValue.False_"
+        if v == "release" then s.ext[l] = "false"; s.released = s.released or {}; s.released[l] = true
+        elseif v == "true" or v == "false" or v == "free" then s.ext[l] = v end
+      end)
+    end,
+  })
   for _, c in ipairs(rt.captures) do s.caps[c.key] = { name = c.name, arity = c.arity } end
   rt.solvers[#rt.solvers + 1] = s
   s.index = #rt.solvers
@@ -518,6 +533,14 @@ local function iface_part(S)
   return name
 end
 rt.iface_part = iface_part
+
+-- a later ground step may define a released external (clingo then derives it as usual): from
+-- here on such an atom is treated like any other (the check of assumptions no longer knows it)
+local function forget_released(s)
+  if not s.released then return end
+  for l in pairs(s.released) do s.ext[l] = nil end
+  s.released = nil
+end
 
 function Solver:ground()
   if self.grounded then return end
@@ -771,6 +794,7 @@ function Solver:ground_part(part, n)
   local ip = iface_part(self)
   if ip then parts[2] = { ip, {} } end
   self.ctl:ground(parts)
+  forget_released(self)
   self:resolve()
   self.n.ground = self.n.ground + (clock() - t0)
 end
@@ -850,11 +874,45 @@ function Solver:set(a, v)
   idle(self, "set")
   local l = external_of(self, a, "set")
   self.ctl:assign_external(l, v and true or false)
+  -- a released external stays false (clingo ignores later assignments)
+  if not (self.released and self.released[l]) then self.ext[l] = v and "true" or "false" end
 end
 function Solver:release(a)
   idle(self, "release")
   local l = external_of(self, a, "release")
   self.ctl:release_external(l)
+  self.ext[l] = "false"
+  self.released = self.released or {}
+  self.released[l] = true
+end
+
+-- An assumption that contradicts the fixed value of an #external atom makes the solve
+-- unsatisfiable without a word (clingo fixes an external without a value to false): refuse it
+-- here, before clingo is called. An atom that the grounder declared external but that later got a
+-- rule is no longer external (and may be assumed): the table only says where to look.
+local function check_external_assumptions(s, assume, what)
+  local ext = s.ext
+  if not ext or next(ext) == nil then return end
+  for _, l in ipairs(assume) do
+    local i = tointeger(l)
+    local v = i and ext[abs(i)]
+    if (v == "false" and i > 0) or (v == "true" and i < 0) then
+      local a, sym = abs(i), nil
+      local released = s.released and s.released[a]
+      for x in s.ctl.symbolic_atoms:iter() do
+        if x.literal == a then if released or x.is_external then sym = x.symbol end; break end
+      end
+      if sym then
+        local shown = (i > 0 and "" or "not ") .. tostring(sym)
+        fail(s.name .. "." .. what .. ": the assumption " .. shown .. " is an #external atom " ..
+          (released and "released (false for good)" or "fixed to " .. v) ..
+          (released and "; it cannot be assumed true any more" or
+            "; declare it `#external ... . [free]` to assume it, or set it with " .. s.name .. ".set(...)"))
+      else
+        ext[a] = nil                    -- it has a rule now: not an external any more
+      end
+    end
+  end
 end
 
 -- The values of a model of the source, or of a list G(M) (literals of the target).
@@ -1497,7 +1555,7 @@ local function check_idle(s, what)
   if s.busy then fail(s.name .. "." .. what .. ": the solver is busy (searching or solving)") end
 end
 
-local function convert_assumptions(a, s, what)
+local function convert_raw(a, s, what)
   if a == nil then return {} end
   if type(a) ~= "table" then fail("assume: expected a list of literals") end
   if getmetatable(a) == Core then
@@ -1524,6 +1582,13 @@ local function convert_assumptions(a, s, what)
     end
   end
   return a
+end
+
+-- the assumptions as clingo literals; refuses those that contradict a fixed #external value
+local function convert_assumptions(a, s, what)
+  local out = convert_raw(a, s, what)
+  check_external_assumptions(s, out, what)
+  return out
 end
 
 -- Same candidate twice in a row on all outgoing links: the refinement made no progress.
@@ -1768,6 +1833,7 @@ function Solver:expand(part, facts)
   local ip = iface_part(self)
   if ip then parts[2] = { ip, {} } end
   self.ctl:ground(parts)
+  forget_released(self)
   self:resolve()
   rt.expansions = rt.expansions + 1
   count_source(source or "other", slink)

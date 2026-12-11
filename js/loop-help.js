@@ -59,9 +59,9 @@ export const SOLVER = {
   exhausted: ['S.exhausted', 'Whether the last search of S ran to the end (so its count of solutions is complete).'],
   step: ['S.step', 'The number of expansions of S so far (the last k).'],
   core: ['S.core', 'The unsat core of S\'s last solve (the assumptions it used); .on(G) keeps G\'s atoms, .minimal makes it subset-minimal.'],
-  atom: ['S.atom("p", n)', 'The atom p(n) of S as a one-element assumption list.'],
+  atom: ['S.atom("p", n)', 'The atom p(n) of S as a one-element assumption list. To assume an #external atom, declare it `#external p(n). [free]` (or set it with S.set).'],
   ground: ['S.ground(part, t)', 'Grounds #program part(t) of S with the number t.'],
-  set: ['S.set(a, v)', 'Assigns the #external atom a the value v.'],
+  set: ['S.set(a, v)', 'Fixes the #external atom a to the value v (an external is false until it is set; one that the loop assumes must be declared [free]).'],
   release: ['S.release(a)', 'Releases the #external atom a (false for good).'],
   size: ['S.size', 'The number of members of the solver family S.'],
 };

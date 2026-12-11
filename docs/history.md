@@ -2761,3 +2761,46 @@ popup's renderer redraws its rows on the next animation frame, so for one frame 
 has the old rows. The test waited for "a popup is shown" and read it in that frame; it now waits
 for a row starting with `clause` (as its fragment half already waited for `relevant/1`). 15 runs
 of the test alongside a full suite: no failure.
+
+## Assuming an #external atom (2026-12-11, on request)
+
+A loop that assumed an `#external` atom true got an unsatisfiable solve with no word: clingo fixes
+an external without a value to false (Python clingo 5.8 does the same), so the assumption is a
+contradiction. The failure showed up far from its cause, for example as the progress guard. The
+owner's case: `#external maxf(B) : nmax(N), B = 0..N.` with `D.solve(assume D.atom("maxf", 150))`,
+unsatisfiable for any bound until `[free]` was added. The editor's tooltip ("Until it is set it is
+false") suggested an assumption sets it.
+
+- Runtime: every solver registers a ground-program observer whose `external(atom, value)` records
+  the value of each external as the grounder declares it (`s.ext`: "true", "false", "free"). The
+  clingo Lua API has no other way to read the value; the observer was preferred to reading the
+  text (as `asp-scan.js` does) because the grounder knows the instances of conditions and parts.
+  The Lua value is userdata printing `False`, `True`, `Free`, `Release` (Python: `TruthValue.False_`),
+  so it is parsed from its last word. The callback runs in `pcall` (a clingo frame; rule 1).
+  A second observer (`lua/ground.lua`, with certificates) works alongside it.
+- `S.set` and `S.release` update the table (a released atom is false for good; clingo ignores a
+  later assignment). Checked in Python clingo: `assign_external` also reaches the observer, and an
+  external declared again in a later step is reset to its declared value (false), which the
+  observer records as well.
+- `convert_assumptions` (used by solve, models and search) refuses an assumption that contradicts
+  a fixed value, before clingo is called: "D.solve: the assumption maxf(2) is an #external atom
+  fixed to false; declare it `#external ... . [free]` to assume it, or set it with D.set(...)";
+  also "not a ... fixed to true" and "released (false for good)". Note the syntax: the value comes
+  after the dot (`#external a. [free]`); `#external a [free].` is a syntax error.
+- An atom declared `#external` that also has a rule is not external (`is_external` false; clingo
+  derives it, and assuming it is satisfiable). The table only says where to look: on a
+  contradiction the runtime looks the atom up and checks `is_external` before failing (and drops the
+  entry otherwise), so the symbolic atoms are walked only on that path. A released atom is no
+  longer `is_external` either, so it is reported without that check; after a later ground step
+  (`S.ground`, `S.expand`) released atoms are forgotten, because such a step may define them
+  (checked in Python clingo: SAT).
+- Editors: the `#external` tooltip (`asp-scan.js`) says an external is fixed to false until it is
+  set and that an atom the loop assumes must be `[free]`; `loop-help.js` `set` and `atom` say the
+  same. `completions.js` (a syntax template) and `glossary.js` (nothing on externals) unchanged.
+- Manual: a row and a paragraph in "Growing programs and externals", a Troubleshooting row, and
+  the error in the list of runtime errors.
+- Library: the examples with externals (`bsml-proofs`, `conformant-growing`, `queens-omission`,
+  `guide-20-queens-block`) give the same numbers with every variant (`tools/survey.mjs
+  --variants`); the voting `sizes` fragment assumes `size(k)` of a choice rule, not an external.
+- Tests: three in `dynamics.test.mjs` (the error; `[free]` makes the same solve satisfiable; set then
+  assume, not-a of a true external, release, an external with a rule).

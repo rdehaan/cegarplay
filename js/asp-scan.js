@@ -397,7 +397,7 @@ const DIRECTIVES = {
   '#program': 'Starts a program part. "#program base." is the part grounded at once; a part with a parameter, such as "#program refine(k).", is grounded by S.expand(refine, ...) once per step, with k = 1, 2, ...',
   '#show': 'Which atoms a model shows: the solutions print the shown atoms of the abstraction; the trace the shown atoms of the check. Without any #show every atom is shown.',
   '#const': 'A default value for a constant; the Constants table of the Loop tab overrides it.',
-  '#external': 'An atom that no rule defines and the loop script sets: S.set(S.atom(...), true) or S.release(...). Until it is set it is false.',
+  '#external': 'An atom that no rule defines and the loop script sets: S.set(S.atom(...), true) or S.release(...). It is fixed to false until it is set (`#external a. [true]` fixes it to true). An atom the loop assumes (S.solve(assume S.atom(...))) must be declared `#external a. [free]`; assuming a fixed value away is an error.',
   '#minimize': 'Minimises the sum of the weights of the true elements; S.solve(..., optimal) finds an optimal model. In a check, "#minimize { 1,T : relevant(T) }" gives counterexamples with the fewest relevant atoms (shorter clauses).',
   '#maximize': 'Maximises the sum of the weights of the true elements; S.solve(..., optimal) finds an optimal model.',
   '#count': 'The number of distinct element tuples whose conditions hold.',
